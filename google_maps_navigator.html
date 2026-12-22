@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-HK">
+<html lang="zh-HK" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,15 +12,67 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="精準導航" />
-  <meta name="theme-color" content="#000000" />
+  <meta id="meta-theme-color" name="theme-color" content="#090d14" />
   <meta name="description" content="輸入原始香港地址（如：沙田大圍金獅花園2期D座2樓3室），自動剝離地區名（如沙田、大圍、上水、粉嶺、火炭等）及樓層單位，並透過香港政府官方地址庫 (ALS) 提取精確大廈名與座標，杜絕 Google Maps 導航飄移。" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('hk_nav_theme');
+        var theme = (saved === 'light' || saved === 'dark') ? saved : 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#090d14' : '#f8fafc');
+      } catch (_) {}
+    })();
+  </script>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --background: #090d14;
+      --foreground: #f1f5f9;
+      --card: #121824;
+      --content: #121824;
+      --border: #243044;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --secondary: #1e293b;
+      --secondary-foreground: #e2e8f0;
+      --muted-foreground: #94a3b8;
+      --accent: #1e293b;
+      --placeholder: #64748b;
+      --link: #60a5fa;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #f87171;
+    }
+    html[data-theme="light"] {
+      color-scheme: light;
+      --background: #f8fafc;
+      --foreground: #0f172a;
+      --card: #ffffff;
+      --content: #ffffff;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #f1f5f9;
+      --secondary-foreground: #1e293b;
+      --muted-foreground: #64748b;
+      --accent: #f1f5f9;
+      --placeholder: #94a3b8;
+      --link: #2563eb;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+    }
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       min-height: 100%;
+    }
+    body {
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -58,6 +110,16 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-toggle-theme" type="button" title="切換深色／淺色模式" class="btn-subtle inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--accent)] text-[var(--foreground)]">
+          <svg id="theme-icon-moon" class="w-3.5 h-3.5 text-[var(--warning)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <svg id="theme-icon-sun" class="w-3.5 h-3.5 text-[var(--warning)] hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <span id="theme-toggle-label">深色</span>
+        </button>
         <button id="btn-open-ai-config" type="button" class="btn-subtle inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--accent)] text-[var(--foreground)]">
           <span id="ai-status-dot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)] shrink-0"></span>
           <span>AI 驗證</span>
@@ -3976,10 +4038,32 @@
         }; r.readAsText(f); e.target.value = '';
       });
 
+      // Dark / Light Theme Toggle
+      function applyTheme(theme, notify) {
+        const next = theme === 'light' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('hk_nav_theme', next); } catch (_) {}
+        const meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', next === 'dark' ? '#090d14' : '#f8fafc');
+        const moon = $('theme-icon-moon'), sun = $('theme-icon-sun'), lbl = $('theme-toggle-label');
+        if (moon && sun && lbl) {
+          moon.classList.toggle('hidden', next !== 'dark');
+          sun.classList.toggle('hidden', next !== 'light');
+          lbl.textContent = next === 'dark' ? '深色' : '淺色';
+        }
+        window.dispatchEvent(new Event('themechange'));
+        if (notify) showToast(next === 'dark' ? '已切換至深色模式' : '已切換至淺色模式');
+      }
+      $('btn-toggle-theme').addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        applyTheme(cur === 'dark' ? 'light' : 'dark', true);
+      });
+
       window.addEventListener('themechange', drawMap);
       if (window.ResizeObserver) new ResizeObserver(drawMap).observe(mapCanvas);
 
       // Init with user's exact example already cleanly resolved!
+      applyTheme(document.documentElement.getAttribute('data-theme') || 'dark', false);
       $('unit-note').value = state.note;
       switchTab('map');
     })();
