@@ -1,0 +1,64 @@
+name: Notify ntfy on Pages Deploy
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+jobs:
+  notify:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment.environment == 'github-pages' &&
+      (github.event.deployment_status.state == 'success' || github.event.deployment_status.state == 'failure'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Send ntfy notification
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_STATE: ${{ github.event.deployment_status.state }}
+          DEPLOY_URL: ${{ github.event.deployment_status.environment_url || 'https://moses328.github.io/hk-navigator/' }}
+          COMMIT_SHA: ${{ github.event.deployment.sha || github.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$NTFY_TOPIC" ]; then
+            echo "NTFY_TOPIC secret is not set" >&2
+            exit 1
+          fi
+
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          COMMIT_MSG=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${COMMIT_SHA}" --jq '.commit.message | split("\n")[0]' 2>/dev/null || echo "")
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TITLE="香港導航器・ntfy 測試通知"
+            BODY="即時部署通知已成功連接！點擊即可開啟導航器。"
+            TAGS='["bell","compass"]'
+            PRIORITY=3
+          elif [ "$DEPLOY_STATE" = "success" ]; then
+            TITLE="香港導航器部署完成"
+            if [ -n "$COMMIT_MSG" ]; then
+              BODY="已上線 (${SHORT_SHA})：${COMMIT_MSG}。點擊開啟最新版本。"
+            else
+              BODY="最新版本 (${SHORT_SHA}) 已上線，點擊即可開啟。"
+            fi
+            TAGS='["white_check_mark","compass"]'
+            PRIORITY=3
+          else
+            TITLE="香港導航器部署失敗"
+            BODY="版本 (${SHORT_SHA}) 部署出現錯誤，請檢查 GitHub Actions。"
+            TAGS='["x","warning"]'
+            PRIORITY=4
+          fi
+
+          PAYLOAD=$(jq -n \
+            --arg topic "$NTFY_TOPIC" \
+            --arg title "$TITLE" \
+            --arg message "$BODY" \
+            --arg click "$DEPLOY_URL" \
+            --argjson tags "$TAGS" \
+            --argjson priority "$PRIORITY" \
+            '{topic: $topic, title: $title, message: $message, click: $click, tags: $tags, priority: $priority}')
+
+          curl -fsS -H "Content-Type: application/json" -d "$PAYLOAD" "https://ntfy.sh"
