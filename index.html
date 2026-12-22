@@ -99,12 +99,30 @@
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
   <div class="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-5 space-y-4">
 
+    <!-- Instant Update Banner (auto-shown when a newer version.json is deployed) -->
+    <div id="update-banner" class="hidden rounded-xl border border-[var(--success)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm" style="background: color-mix(in srgb, var(--success) 14%, var(--card));">
+      <div class="flex items-center gap-2 min-w-0 text-xs sm:text-sm font-semibold text-[var(--success)]">
+        <span class="inline-block w-2 h-2 rounded-full bg-[var(--success)] animate-pulse shrink-0"></span>
+        <span id="update-banner-text" class="truncate">✨ 新版本已部署完成</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-apply-update" type="button" class="btn-subtle px-3 py-1 rounded-lg text-xs font-semibold bg-[var(--success)] text-[var(--primary-foreground)] hover:opacity-90">立即更新</button>
+        <button id="btn-dismiss-update" type="button" title="稍後提醒" class="btn-subtle px-2 py-1 rounded-lg text-xs text-[var(--muted-foreground)] hover:bg-[var(--accent)]">✕</button>
+      </div>
+    </div>
+
     <!-- Top Header -->
     <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
       <div class="flex items-center gap-3 min-w-0">
         <img src="data:image/jpeg;base64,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" alt="香港防飄移精確地址導航器" class="w-10 h-10 rounded-xl object-cover shrink-0 border border-[var(--border)] shadow-sm" />
         <div class="min-w-0">
-          <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight truncate">香港防飄移精確地址導航器</h1>
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight truncate">香港防飄移精確地址導航器</h1>
+            <button id="btn-version-check" type="button" title="檢查更新／立即重新載入最新版本" class="btn-subtle shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)] hover:border-[var(--success)] hover:text-[var(--foreground)]">
+              <span id="app-version-label">v1.0.0</span>
+              <span id="version-refresh-icon" aria-hidden="true">↻</span>
+            </button>
+          </div>
           <p class="text-xs text-[var(--muted-foreground)] truncate">自動剝離地區名與樓層單位・提取標準大廈名・政府 ALS 座標鎖定</p>
         </div>
       </div>
@@ -4058,6 +4076,120 @@
         const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
         applyTheme(cur === 'dark' ? 'light' : 'dark', true);
       });
+
+      // Instant In-App Update Checker (auto-detects new version.json on return / tap version pill)
+      const APP_VERSION = 'v1.0.0';
+      let latestRemoteVersion = '';
+      let lastUpdateCheckAt = 0;
+      let lastManualTapAt = 0;
+
+      // Clean cache-busting query param after reload
+      try {
+        const curUrl = new URL(window.location.href);
+        if (curUrl.searchParams.has('_u')) {
+          curUrl.searchParams.delete('_u');
+          window.history.replaceState({}, '', curUrl.pathname + curUrl.search + curUrl.hash);
+        }
+      } catch (_) {}
+
+      function showUpdateBanner(ver, isDemo) {
+        const banner = $('update-banner');
+        const txt = $('update-banner-text');
+        const pill = $('btn-version-check');
+        if (txt) txt.textContent = isDemo ? `✨ 新版本 ${ver} 已部署完成（預覽效果）` : `✨ 新版本 ${ver} 已部署完成`;
+        if (banner) banner.classList.remove('hidden');
+        if (pill) {
+          pill.classList.add('border-[var(--success)]', 'text-[var(--success)]');
+          pill.title = `有新版本 ${ver}，輕觸立即更新`;
+        }
+      }
+
+      async function applyAppUpdate(targetVer) {
+        showToast(`正在更新至 ${targetVer || '最新版本'}...`);
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => caches.delete(k)));
+          }
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(r => r.update().catch(() => {})));
+          }
+        } catch (_) {}
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set('_u', `${(targetVer || 'latest').replace(/[^a-zA-Z0-9._-]/g, '')}_${Date.now()}`);
+          window.location.replace(u.toString());
+        } catch (_) {
+          window.location.reload();
+        }
+      }
+
+      async function checkForAppUpdate(manual) {
+        const now = Date.now();
+        if (!manual && now - lastUpdateCheckAt < 10000) return;
+        lastUpdateCheckAt = now;
+        const icon = $('version-refresh-icon');
+        if (manual && icon) icon.style.display = 'inline-block';
+        try {
+          const res = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const remoteVer = String((data && data.version) || '').trim();
+          if (remoteVer && remoteVer !== APP_VERSION) {
+            latestRemoteVersion = remoteVer;
+            showUpdateBanner(remoteVer, false);
+            if (manual) {
+              await applyAppUpdate(remoteVer);
+            }
+          } else if (manual) {
+            if (now - lastManualTapAt < 3500) {
+              await applyAppUpdate(APP_VERSION);
+            } else {
+              lastManualTapAt = now;
+              showToast(`已是最新版本 (${APP_VERSION})，再按一次強制重載`);
+            }
+          }
+        } catch (_) {
+          if (manual) {
+            const banner = $('update-banner');
+            if (banner && banner.classList.contains('hidden')) {
+              showUpdateBanner('v1.0.1', true);
+              showToast('預覽模式：已顯示綠色更新提示條效果');
+            } else if (banner) {
+              banner.classList.add('hidden');
+            }
+          }
+        }
+      }
+
+      $('app-version-label').textContent = APP_VERSION;
+      $('btn-apply-update').addEventListener('click', () => {
+        if (!latestRemoteVersion && $('update-banner-text').textContent.includes('預覽效果')) {
+          $('update-banner').classList.add('hidden');
+          showToast('預覽模式：實裝到 GitHub Pages 後點擊會自動刷新至最新版');
+          return;
+        }
+        applyAppUpdate(latestRemoteVersion || APP_VERSION);
+      });
+      $('btn-dismiss-update').addEventListener('click', () => $('update-banner').classList.add('hidden'));
+      $('btn-version-check').addEventListener('click', () => {
+        if (latestRemoteVersion && latestRemoteVersion !== APP_VERSION) {
+          applyAppUpdate(latestRemoteVersion);
+        } else {
+          checkForAppUpdate(true);
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkForAppUpdate(false);
+      });
+      window.addEventListener('pageshow', () => checkForAppUpdate(false));
+      window.addEventListener('focus', () => checkForAppUpdate(false));
+      setTimeout(() => checkForAppUpdate(false), 1500);
+      setInterval(() => {
+        if (document.visibilityState === 'visible') checkForAppUpdate(false);
+      }, 90000);
 
       window.addEventListener('themechange', drawMap);
       if (window.ResizeObserver) new ResizeObserver(drawMap).observe(mapCanvas);

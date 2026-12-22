@@ -30,18 +30,19 @@ jobs:
 
           SHORT_SHA="${COMMIT_SHA:0:7}"
           COMMIT_MSG=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${COMMIT_SHA}" --jq '.commit.message | split("\n")[0]' 2>/dev/null || echo "")
+          APP_VER=$(gh api "repos/${GITHUB_REPOSITORY}/contents/version.json?ref=${COMMIT_SHA}" -H "Accept: application/vnd.github.raw+json" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || echo "")
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            TITLE="香港導航器・ntfy 測試通知"
+            TITLE="香港導航器${APP_VER:+ ${APP_VER}}・ntfy 測試通知"
             BODY="即時部署通知已成功連接！點擊即可開啟導航器。"
             TAGS='["bell","compass"]'
             PRIORITY=3
           elif [ "$DEPLOY_STATE" = "success" ]; then
-            TITLE="香港導航器部署完成"
+            TITLE="香港導航器${APP_VER:+ ${APP_VER}} 部署完成"
             if [ -n "$COMMIT_MSG" ]; then
-              BODY="已上線 (${SHORT_SHA})：${COMMIT_MSG}。點擊開啟最新版本。"
+              BODY="已上線 (${SHORT_SHA})：${COMMIT_MSG}。返入導航器即會彈出綠色更新提示條！"
             else
-              BODY="最新版本 (${SHORT_SHA}) 已上線，點擊即可開啟。"
+              BODY="最新版本 (${SHORT_SHA}) 已上線，返入導航器點「立即更新」即可。"
             fi
             TAGS='["white_check_mark","compass"]'
             PRIORITY=3
