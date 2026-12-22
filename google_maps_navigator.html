@@ -119,7 +119,7 @@
           <div class="flex items-center gap-2 min-w-0">
             <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight truncate">香港防飄移精確地址導航器</h1>
             <button id="btn-version-check" type="button" title="檢查更新／立即重新載入最新版本" class="btn-subtle shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)] hover:border-[var(--success)] hover:text-[var(--foreground)]">
-              <span id="app-version-label">v1.0.0</span>
+              <span id="app-version-label">v1.1.0</span>
               <span id="version-refresh-icon" aria-hidden="true">↻</span>
             </button>
           </div>
@@ -646,6 +646,7 @@
       //    When opened in a real browser, live www.als.gov.hk/lookup handles
       //    ALL 100,000+ buildings in Hong Kong automatically via CORS.
       // ============================================================
+      // === HK_NAV_ENGINE_START ===
       const VERIFIED_BUILDINGS = [
         // 金獅花園 第II期 (Golden Lion Garden Phase II) — ALL 7 blocks exact from ALS
         { estate: '金獅花園', phaseRaw: '第II期', phaseNum: '2', blockNo: 'A', blockDesc: '座', building: '金富閣', eng: 'Golden Lion Garden Phase II Block A Golden Wealth Court', street: '新界沙田隔田街1-3號', lat: 22.36761, lng: 114.18168, e: '836763', n: '825383', geo: '3676325383T20050430', aliases: ['大圍', '沙田', 'golden lion'] },
@@ -2799,6 +2800,7 @@
           }
         };
       }
+      // === HK_NAV_ENGINE_END ===
 
       // ============================================================
       // 5. Pure-JS QR Code Generator (Byte Mode, EC-L, V1..V10)
@@ -4078,7 +4080,7 @@
       });
 
       // Instant In-App Update Checker (auto-detects new version.json on return / tap version pill)
-      const APP_VERSION = 'v1.0.0';
+      const APP_VERSION = 'v1.1.0';
       let latestRemoteVersion = '';
       let lastUpdateCheckAt = 0;
       let lastManualTapAt = 0;
