@@ -64,6 +64,16 @@ ${engineBody}
     const parsed = parseHKAddress(raw);
     if (!parsed) return null;
 
+    // 0. User-taught learned rules (100% ground truth, highest priority)
+    const learned = matchLearnedRule(raw, parsed);
+    if (learned && learned.canonical) {
+      return {
+        ...learned,
+        street: parsed.streetFallback || '',
+        parsed
+      };
+    }
+
     // 1. Offline ALS-verified exact match (exact canonical + exact WGS84 coords)
     const offlineHits = searchOfflineVerified(parsed);
     if (offlineHits && offlineHits.length > 0 && (offlineHits[0].rankScore || 0) >= 60) {
@@ -121,11 +131,31 @@ ${engineBody}
 
   /**
    * Full async anti-drift resolver:
-   * Local rules -> HK Gov ALS API -> optional Google Maps Places API (New) & AI (via shared localStorage keys).
+   * Learned rules -> Local rules -> HK Gov ALS API -> optional Google Maps Places API (New) & AI.
    */
   async function resolveAsync(rawInput, opts) {
     const raw = String(rawInput || '').trim();
     if (!raw) return null;
+
+    // Respect user-taught learned rules as 100% canonical truth (only enrich coords if missing)
+    const learned = matchLearnedRule(raw);
+    if (learned && learned.canonical) {
+      if (learned.exactCoords) return learned;
+      try {
+        const res = await resolveHKAddress(learned.canonical, opts && opts.onProgress);
+        if (res && res.best && Number.isFinite(res.best.lat) && Number.isFinite(res.best.lng)) {
+          return {
+            ...learned,
+            lat: res.best.lat,
+            lng: res.best.lng,
+            exactCoords: true,
+            street: res.best.street || ''
+          };
+        }
+      } catch (_) {}
+      return learned;
+    }
+
     const result = await resolveHKAddress(raw, opts && opts.onProgress);
     if (!result || !result.best) return resolveSync(raw);
 
@@ -171,6 +201,11 @@ ${engineBody}
     parseHKAddress,
     resolveSync,
     resolveAsync,
+    learnCorrection,
+    forgetCorrection,
+    matchLearnedRule,
+    loadLearnedRules,
+    saveLearnedRules,
     resolveHKAddress,
     verifyBlockVariants,
     searchOfflineVerified,

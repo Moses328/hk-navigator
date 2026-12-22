@@ -1,4 +1,4 @@
-/* Auto-generated from google_maps_navigator.html (v1.1.0) — DO NOT EDIT DIRECTLY.
+/* Auto-generated from google_maps_navigator.html (v1.2.0) — DO NOT EDIT DIRECTLY.
  * Single Source of Truth for HK Anti-Drift Address Engine.
  * Live URL: https://moses328.github.io/hk-navigator/hk-nav-engine.js
  */
@@ -2159,6 +2159,287 @@
           }
         };
       }
+
+      // ============================================================
+      // 4.5 Auto-Learning Rules Engine (100% Ground-Truth User Corrections)
+      //     Shared via localStorage across hk-navigator & 領航者 (moses328.github.io)
+      // ============================================================
+      const LEARNED_RULES_STORAGE = 'hk_nav_learned_rules_v1';
+
+      function loadLearnedRules() {
+        try {
+          const raw = localStorage.getItem(LEARNED_RULES_STORAGE);
+          if (!raw) return { version: 1, exact: {}, estates: {} };
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return {
+              version: 1,
+              exact: (parsed.exact && typeof parsed.exact === 'object') ? parsed.exact : {},
+              estates: (parsed.estates && typeof parsed.estates === 'object') ? parsed.estates : {}
+            };
+          }
+        } catch (_) {}
+        return { version: 1, exact: {}, estates: {} };
+      }
+
+      function saveLearnedRules(store) {
+        try {
+          localStorage.setItem(LEARNED_RULES_STORAGE, JSON.stringify(store));
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function normalizeRuleToken(str) {
+        return toHalfWidth(String(str || ''))
+          .toLowerCase()
+          .replace(/[\s,，。、;；:：()（）\[\]【】"'·‧・\-_/.]+/g, '')
+          .trim();
+      }
+
+      function buildExactBuildingKey(rawAddr, parsed) {
+        const p = parsed || parseHKAddress(rawAddr);
+        if (!p) return normalizeRuleToken(rawAddr);
+        const core = p.cleaned || p.coreQuery || rawAddr;
+        const base = normalizeRuleToken(core);
+        if (base) return base;
+        return normalizeRuleToken(rawAddr);
+      }
+
+      function extractEstateRuleKeys(rawAddr, parsed) {
+        const p = parsed || parseHKAddress(rawAddr);
+        const keys = new Set();
+        const addKey = (val) => {
+          const k = normalizeRuleToken(val);
+          if (k && k.length >= 2 && !/^\d+$/.test(k)) keys.add(k);
+        };
+        if (p) {
+          if (p.estateGuess) addKey(p.estateGuess);
+          if (p.cleaned) {
+            const noBlk = stripBlockToken(p.cleaned).replace(/(?:第?\s*[0-9一二三四五六七八九十A-Za-z]+\s*[期座棟幢]).*$/, '').trim();
+            if (noBlk && noBlk.length >= 2) addKey(noBlk);
+          }
+        }
+        // Also extract distinct English/Chinese estate segments from rawAddr (e.g. "AQUA AVENUE", "SIERRA SEA")
+        const segs = normalizeAddressDelimiters(String(rawAddr || ''))
+          .split(/[,，\n]+/)
+          .map(s => s.trim())
+          .filter(Boolean);
+        for (const seg of segs) {
+          // Skip floor/unit, pure block/tower, pure road+number, pure district
+          if (/^(?:flat|flt|rm|room|unit|apt|suite|shop|no\.?)\b/i.test(seg)) continue;
+          if (/^(?:g\/f|ug\/f|lg\/f|\d+\/f|\d+樓|地下)/i.test(seg)) continue;
+          if (/^(?:block|blk|tower|twr|court|crt|phase|ph|house|hse)\s*[a-z0-9\-]+$/i.test(seg)) continue;
+          if (/\b(?:road|rd|street|st|avenue|ave|lane|path|drive|dr|way)\b/i.test(seg) && /\d/.test(seg)) continue;
+          const cleanedSeg = stripHKRegions(seg).cleaned || seg;
+          if (!cleanedSeg || cleanedSeg.length < 3) continue;
+          if (/^(?:hong kong|new territories|kowloon|nt|hk)$/i.test(cleanedSeg.trim())) continue;
+          // Ignore pure generic labels
+          if (isGenericBuildingName(cleanedSeg.trim())) continue;
+          addKey(cleanedSeg);
+        }
+        return Array.from(keys);
+      }
+
+      function detectBlockStyleFromCorrection(corrected, rawBlockId) {
+        const c = String(corrected || '').trim();
+        if (!c) return { targetEstate: '', blockStyle: 'keep' };
+        if (!rawBlockId) {
+          return { targetEstate: c, blockStyle: 'keep' };
+        }
+        // Check letter + Chinese block name (e.g. 金獅花園二期D座金寧閣) -> exact block rule only
+        const mLetterChi = c.match(/^(.+?)\s*第?([A-Za-z])\s*座([\u4e00-\u9fff]{2,5}(?:閣|樓|軒|台|臺|居|苑|堂|廈))$/);
+        if (mLetterChi) {
+          return { targetEstate: mLetterChi[1].trim(), blockStyle: 'letter_chi' };
+        }
+        // Check 第 + Chinese numeral + 座 (e.g. 溱岸8號第一座)
+        const mDiCn = c.match(/^(.+?)\s*第([一二三四五六七八九十兩]{1,3})\s*座$/);
+        if (mDiCn) {
+          return { targetEstate: mDiCn[1].trim(), blockStyle: 'di_cn' };
+        }
+        // Check 第 + Arabic numeral + 座 (e.g. 名城第1座 / 海日灣 Court B 第2座)
+        const mDiNum = c.match(/^(.+?)\s*第(\d{1,3})\s*座$/);
+        if (mDiNum) {
+          return { targetEstate: mDiNum[1].trim(), blockStyle: 'di_num' };
+        }
+        // Check Arabic numeral + 座 (e.g. 沙田第一城12座)
+        const mNum = c.match(/^(.+?)\s*(\d{1,3})\s*座$/);
+        if (mNum) {
+          return { targetEstate: mNum[1].trim(), blockStyle: 'num' };
+        }
+        // Check Chinese numeral + 座 (e.g. 銀湖天峰七座)
+        const mCn = c.match(/^(.+?)\s*([一二三四五六七八九十兩]{1,3})\s*座$/);
+        if (mCn) {
+          return { targetEstate: mCn[1].trim(), blockStyle: 'cn' };
+        }
+        // Check Letter + 座 (e.g. 德福花園P座)
+        const mLetter = c.match(/^(.+?)\s*([A-Za-z])\s*座$/);
+        if (mLetter) {
+          return { targetEstate: mLetter[1].trim(), blockStyle: 'letter' };
+        }
+        // Raw had a blockId, but user's 100% correction intentionally dropped the block (e.g. 富豪山峯 / 新貿中心 / GO PARK 2)
+        return { targetEstate: c, blockStyle: 'no_block' };
+      }
+
+      function formatWithLearnedStyle(targetEstate, blockId, blockStyle) {
+        const est = String(targetEstate || '').trim();
+        if (!est) return '';
+        if (!blockId || blockStyle === 'no_block' || blockStyle === 'keep' || blockStyle === 'letter_chi') {
+          return est;
+        }
+        const num = parseInt(String(blockId), 10);
+        const isNum = Number.isFinite(num) && /^\d+$/.test(String(blockId));
+        if (blockStyle === 'di_cn' && isNum) return `${est}第${numToChinese(num)}座`;
+        if (blockStyle === 'di_num') return `${est}第${blockId}座`;
+        if (blockStyle === 'num') return `${est}${blockId}座`;
+        if (blockStyle === 'cn' && isNum) return `${est}${numToChinese(num)}座`;
+        if (blockStyle === 'letter') return `${est}${String(blockId).toUpperCase()}座`;
+        return `${est}${blockId}座`;
+      }
+
+      function learnCorrection(rawAddr, correctedTarget, meta = {}) {
+        const raw = String(rawAddr || '').trim();
+        const target = String(correctedTarget || '').trim();
+        if (!raw || !target) return { learned: false };
+
+        const parsed = parseHKAddress(raw);
+        const store = loadLearnedRules();
+        const nowIso = new Date().toISOString();
+
+        // 1. Always save exact floor/unit-stripped building rule (100% highest priority)
+        const exactKey = buildExactBuildingKey(raw, parsed);
+        if (exactKey) {
+          store.exact[exactKey] = {
+            target,
+            lat: Number.isFinite(meta.lat) ? meta.lat : null,
+            lng: Number.isFinite(meta.lng) ? meta.lng : null,
+            place_id: meta.place_id || '',
+            rawExample: raw,
+            updatedAt: nowIso
+          };
+        }
+
+        // 2. Generalize into an estate-level rule (so other blocks/floors of the same estate benefit automatically!)
+        const styleInfo = detectBlockStyleFromCorrection(target, parsed ? parsed.blockId : '');
+        const estateKeys = extractEstateRuleKeys(raw, parsed);
+        const savedEstateKeys = [];
+        if (styleInfo.targetEstate && styleInfo.blockStyle !== 'letter_chi' && estateKeys.length > 0) {
+          // Only save estate rule when it's not a pure street-only generic building
+          if (!(parsed && parsed.keptStreetAsPrimary)) {
+            for (const ek of estateKeys) {
+              // Avoid overly short generic keys
+              if (ek.length < 2) continue;
+              store.estates[ek] = {
+                targetEstate: styleInfo.targetEstate,
+                blockStyle: styleInfo.blockStyle,
+                rawExample: raw,
+                correctedExample: target,
+                updatedAt: nowIso
+              };
+              savedEstateKeys.push(ek);
+            }
+          }
+        }
+
+        saveLearnedRules(store);
+
+        const styleDescMap = {
+          no_block: '屋苑主入口（不加座數）',
+          di_cn: '中文「第X座」格式',
+          di_num: '數字「第X座」格式',
+          num: '精簡「X座」格式',
+          cn: '中文「X座」格式',
+          letter: '英文座數格式',
+          letter_chi: '精準座數＋中文名',
+          keep: '精準屋苑對應'
+        };
+        const styleLabel = styleDescMap[styleInfo.blockStyle] || '精準規則';
+        const totalRules = Object.keys(store.exact).length + Object.keys(store.estates).length;
+        return {
+          learned: true,
+          exactKey,
+          estateKeys: savedEstateKeys,
+          targetEstate: styleInfo.targetEstate || target,
+          blockStyle: styleInfo.blockStyle,
+          styleLabel,
+          totalRules,
+          summary: `已自動學習「${target}」（${styleLabel}）`
+        };
+      }
+
+      function forgetCorrection(rawAddr) {
+        const raw = String(rawAddr || '').trim();
+        if (!raw) return false;
+        const parsed = parseHKAddress(raw);
+        const store = loadLearnedRules();
+        let changed = false;
+        const exactKey = buildExactBuildingKey(raw, parsed);
+        if (exactKey && store.exact[exactKey]) {
+          delete store.exact[exactKey];
+          changed = true;
+        }
+        for (const [ek, rule] of Object.entries(store.estates)) {
+          if (rule && rule.rawExample === raw) {
+            delete store.estates[ek];
+            changed = true;
+          }
+        }
+        if (changed) saveLearnedRules(store);
+        return changed;
+      }
+
+      function matchLearnedRule(rawAddr, parsed) {
+        const raw = String(rawAddr || '').trim();
+        if (!raw) return null;
+        const store = loadLearnedRules();
+        const p = parsed || parseHKAddress(raw);
+
+        // Priority 1: Exact building/block match (ignores floor/unit differences)
+        const exactKey = buildExactBuildingKey(raw, p);
+        if (exactKey && store.exact[exactKey]) {
+          const r = store.exact[exactKey];
+          return {
+            canonical: r.target,
+            query: r.target,
+            label: r.target,
+            lat: Number.isFinite(r.lat) ? r.lat : null,
+            lng: Number.isFinite(r.lng) ? r.lng : null,
+            exactCoords: Number.isFinite(r.lat) && Number.isFinite(r.lng),
+            place_id: r.place_id || '',
+            confidence: 'learned_exact',
+            source: '已學習精準規則',
+            learnedRule: r
+          };
+        }
+
+        // Priority 2: Generalized estate + block-style rule (works across other blocks/floors!)
+        const estateKeys = extractEstateRuleKeys(raw, p);
+        // Prefer longer, more specific estate keys first (e.g. "aquaavenue" before shorter substrings)
+        estateKeys.sort((a, b) => b.length - a.length);
+        for (const ek of estateKeys) {
+          const er = store.estates[ek];
+          if (er && er.targetEstate) {
+            const formatted = formatWithLearnedStyle(er.targetEstate, p ? p.blockId : '', er.blockStyle);
+            if (formatted) {
+              return {
+                canonical: formatted,
+                query: formatted,
+                label: formatted,
+                lat: null,
+                lng: null,
+                exactCoords: false,
+                place_id: '',
+                confidence: 'learned_estate',
+                source: '已學習屋苑規則',
+                learnedRule: er
+              };
+            }
+          }
+        }
+
+        return null;
+      }
       
 
   function pickPreferredStyleQuery(rec, parsed, fallbackName) {
@@ -2187,6 +2468,16 @@
     if (!raw) return null;
     const parsed = parseHKAddress(raw);
     if (!parsed) return null;
+
+    // 0. User-taught learned rules (100% ground truth, highest priority)
+    const learned = matchLearnedRule(raw, parsed);
+    if (learned && learned.canonical) {
+      return {
+        ...learned,
+        street: parsed.streetFallback || '',
+        parsed
+      };
+    }
 
     // 1. Offline ALS-verified exact match (exact canonical + exact WGS84 coords)
     const offlineHits = searchOfflineVerified(parsed);
@@ -2245,11 +2536,31 @@
 
   /**
    * Full async anti-drift resolver:
-   * Local rules -> HK Gov ALS API -> optional Google Maps Places API (New) & AI (via shared localStorage keys).
+   * Learned rules -> Local rules -> HK Gov ALS API -> optional Google Maps Places API (New) & AI.
    */
   async function resolveAsync(rawInput, opts) {
     const raw = String(rawInput || '').trim();
     if (!raw) return null;
+
+    // Respect user-taught learned rules as 100% canonical truth (only enrich coords if missing)
+    const learned = matchLearnedRule(raw);
+    if (learned && learned.canonical) {
+      if (learned.exactCoords) return learned;
+      try {
+        const res = await resolveHKAddress(learned.canonical, opts && opts.onProgress);
+        if (res && res.best && Number.isFinite(res.best.lat) && Number.isFinite(res.best.lng)) {
+          return {
+            ...learned,
+            lat: res.best.lat,
+            lng: res.best.lng,
+            exactCoords: true,
+            street: res.best.street || ''
+          };
+        }
+      } catch (_) {}
+      return learned;
+    }
+
     const result = await resolveHKAddress(raw, opts && opts.onProgress);
     if (!result || !result.best) return resolveSync(raw);
 
@@ -2291,10 +2602,15 @@
   }
 
   global.HKNavEngine = {
-    version: "v1.1.0",
+    version: "v1.2.0",
     parseHKAddress,
     resolveSync,
     resolveAsync,
+    learnCorrection,
+    forgetCorrection,
+    matchLearnedRule,
+    loadLearnedRules,
+    saveLearnedRules,
     resolveHKAddress,
     verifyBlockVariants,
     searchOfflineVerified,
